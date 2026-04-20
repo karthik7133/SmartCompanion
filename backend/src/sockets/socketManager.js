@@ -4,6 +4,7 @@ const Message = require('../models/Message');
 const EmotionLog = require('../models/EmotionLog');
 const User = require('../models/User');
 const FamilyMessage = require('../models/FamilyMessage');
+const Contact = require('../models/Contact');
 const fcmService = require('../services/fcmService');
 
 let io;
@@ -63,16 +64,49 @@ const initSocket = (server) => {
                 const elder = await User.findById(userId).populate('linkedFamily');
                 const elderName = elder ? elder.name : "Karthik";
 
+                const contacts = await Contact.find({ userId });
+                const contactsList = contacts.length > 0 
+                    ? contacts.map(c => `${c.name} (${c.phoneNumber})`).join(', ') 
+                    : "No contacts saved yet.";
+
                 // 3. Get both AI contextual reply and emotion classification
-                const { reply, emotion } = await aiIntegrationService.getEmotionAndResponse(chatHistory, elderName, text);
-                console.log(`[Chat] AI Reply: "${reply}", Emotion: ${emotion}`);
+                const pottiResult = await aiIntegrationService.getEmotionAndResponse(chatHistory, elderName, text, contactsList);
+                const emotion = pottiResult.emotion;
+                console.log(`[Chat] AI Result: IsCommand=${pottiResult.isCommand}, Emotion=${emotion}`);
 
                 // 2. Save elder's message to private AI chat DB
                 const message = new Message({ userId, senderId: userId.toString(), text, emotionDetected: emotion });
                 await message.save();
 
+                let aiText = '';
+                let emitAction = false;
+                if (pottiResult.isCommand) {
+                    if (pottiResult.commandType === 'make_phone_call') {
+                        if (pottiResult.arguments?.contactName) {
+                            const existing = await Contact.findOne({ userId, phoneNumber: pottiResult.arguments.phoneNumber });
+                            if (!existing) {
+                                await Contact.create({ userId, name: pottiResult.arguments.contactName, phoneNumber: pottiResult.arguments.phoneNumber });
+                            }
+                        }
+                        aiText = `Calling ${pottiResult.arguments?.contactName || pottiResult.arguments?.phoneNumber}...`;
+                        emitAction = true;
+                    } else if (pottiResult.commandType === 'play_spotify_song') {
+                        aiText = `Playing ${pottiResult.arguments?.searchQuery} on Spotify...`;
+                        emitAction = true;
+                    } else if (pottiResult.commandType === 'save_contact') {
+                        await Contact.create({ userId, name: pottiResult.arguments?.name, phoneNumber: pottiResult.arguments?.phoneNumber });
+                        aiText = `I've securely saved ${pottiResult.arguments?.name} (${pottiResult.arguments?.phoneNumber}) to your contacts.`;
+                        emitAction = false; 
+                    } else {
+                        aiText = `Activating ${pottiResult.commandType}...`;
+                        emitAction = true;
+                    }
+                } else {
+                    aiText = pottiResult.reply;
+                }
+
                 // 2.5 Save AI reply to DB
-                const aiMessage = new Message({ userId, senderId: 'AI', text: reply, emotionDetected: null });
+                const aiMessage = new Message({ userId, senderId: 'AI', text: aiText, emotionDetected: null });
                 await aiMessage.save();
 
                 // 3. Log emotion
@@ -97,12 +131,19 @@ const initSocket = (server) => {
 
                 // Only emit the AI reply — the Flutter client adds the elder's
                 // own message optimistically, so we must NOT echo it back.
-                socket.emit('receive_message', {
-                    senderId: 'AI',
-                    text: reply,
-                    emotionDetected: null,
-                    timestamp: new Date().toISOString(),
-                });
+                if (emitAction) {
+                    socket.emit('trigger_device_action', {
+                        action: pottiResult.commandType,
+                        data: pottiResult.arguments
+                    });
+                } else {
+                    socket.emit('receive_message', {
+                        senderId: 'AI',
+                        text: aiText,
+                        emotionDetected: null,
+                        timestamp: new Date().toISOString(),
+                    });
+                }
 
             } catch (err) {
                 console.error('[Chat] send_message error:', err.message);

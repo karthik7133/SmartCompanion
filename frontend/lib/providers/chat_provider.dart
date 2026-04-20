@@ -4,6 +4,7 @@ import '../models/message_model.dart';
 import '../services/socket_service.dart';
 import '../services/api_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ChatProvider extends ChangeNotifier {
   final List<MessageModel> _messages = [];
@@ -53,6 +54,50 @@ class ChatProvider extends ChangeNotifier {
       }
 
       _addMessage(incoming);
+    }, onDeviceActionTriggered: (data) async {
+      _isTyping = false;
+      final action = data['action'];
+      final actionData = data['data'];
+
+      if (action == 'make_phone_call') {
+        final phoneNumber = actionData['phoneNumber'];
+        final Uri callUri = Uri.parse('tel:$phoneNumber');
+        
+        _addMessage(MessageModel(
+          senderId: 'AI',
+          text: 'Calling $phoneNumber now...',
+          timestamp: DateTime.now(),
+        ));
+        
+        if (await canLaunchUrl(callUri)) {
+          await launchUrl(callUri);
+        } else {
+          _addMessage(MessageModel(
+            senderId: 'AI',
+            text: 'I tried to open the phone dialer, but it seems this device doesn\'t support it.',
+            timestamp: DateTime.now(),
+          ));
+        }
+      } else if (action == 'play_spotify_song') {
+        final songQuery = actionData['searchQuery'];
+        final Uri spotifyUri = Uri.parse('spotify:search:$songQuery');
+        
+        _addMessage(MessageModel(
+          senderId: 'AI',
+          text: 'Opening Spotify for $songQuery...',
+          timestamp: DateTime.now(),
+        ));
+        
+        if (await canLaunchUrl(spotifyUri)) {
+          await launchUrl(spotifyUri);
+        } else {
+          _addMessage(MessageModel(
+            senderId: 'AI',
+            text: 'I tried to open Spotify, but it seems this device doesn\'t support it.',
+            timestamp: DateTime.now(),
+          ));
+        }
+      }
     });
   }
 

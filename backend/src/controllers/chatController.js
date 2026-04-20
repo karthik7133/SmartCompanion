@@ -3,6 +3,7 @@ const EmotionLog = require('../models/EmotionLog');
 const aiIntegrationService = require('../services/aiIntegrationService');
 const fcmService = require('../services/fcmService');
 const User = require('../models/User');
+const Contact = require('../models/Contact');
 
 exports.sendMessage = async (req, res) => {
     try {
@@ -24,7 +25,35 @@ exports.sendMessage = async (req, res) => {
         const elder = await User.findById(senderId);
         const elderName = elder ? elder.name : "Karthik";
 
-        const { reply, emotion } = await aiIntegrationService.getEmotionAndResponse(chatHistory, elderName, text);
+        const contacts = await Contact.find({ userId: senderId });
+        const contactsList = contacts.length > 0 
+            ? contacts.map(c => `${c.name} (${c.phoneNumber})`).join(', ') 
+            : "No contacts saved yet.";
+
+        const pottiResult = await aiIntegrationService.getEmotionAndResponse(chatHistory, elderName, text, contactsList);
+        const emotion = pottiResult.emotion;
+
+        let aiText = '';
+        if (pottiResult.isCommand) {
+            if (pottiResult.commandType === 'make_phone_call') {
+                if (pottiResult.arguments?.contactName) {
+                    const existing = await Contact.findOne({ userId: senderId, phoneNumber: pottiResult.arguments.phoneNumber });
+                    if (!existing) {
+                        await Contact.create({ userId: senderId, name: pottiResult.arguments.contactName, phoneNumber: pottiResult.arguments.phoneNumber });
+                    }
+                }
+                aiText = `Calling ${pottiResult.arguments?.contactName || pottiResult.arguments?.phoneNumber}...`;
+            } else if (pottiResult.commandType === 'play_spotify_song') {
+                aiText = `Playing ${pottiResult.arguments?.searchQuery} on Spotify...`;
+            } else if (pottiResult.commandType === 'save_contact') {
+                await Contact.create({ userId: senderId, name: pottiResult.arguments?.name, phoneNumber: pottiResult.arguments?.phoneNumber });
+                aiText = `I've securely saved ${pottiResult.arguments?.name} (${pottiResult.arguments?.phoneNumber}) to your contacts.`;
+            } else {
+                aiText = `Activating ${pottiResult.commandType}...`;
+            }
+        } else {
+            aiText = pottiResult.reply;
+        }
 
         // 2. Save the elder's message
         const message = new Message({
@@ -39,7 +68,7 @@ exports.sendMessage = async (req, res) => {
         const aiMessage = new Message({
             userId: senderId,
             senderId: 'AI',
-            text: reply,
+            text: aiText,
             emotionDetected: null
         });
         await aiMessage.save();
@@ -74,7 +103,10 @@ exports.sendMessage = async (req, res) => {
         res.status(200).json({
             message: 'Message processed',
             emotionDetected: emotion,
-            aiReply: reply
+            aiReply: aiText,
+            isCommand: pottiResult.isCommand,
+            commandType: pottiResult.commandType,
+            arguments: pottiResult.arguments
         });
 
     } catch (error) {

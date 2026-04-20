@@ -5,7 +5,7 @@ import '../core/constants/api_endpoints.dart';
 class SocketService {
   IO.Socket? socket;
 
-  void connect(String userId, Function(dynamic) onMessageReceived) {
+  void connect(String userId, Function(dynamic) onMessageReceived, {Function(dynamic)? onDeviceActionTriggered}) {
     if (socket != null && socket!.connected) return;
 
     // Phase 1: Connection using userId query param
@@ -34,6 +34,13 @@ class SocketService {
     });
     
     socket!.on('pong', (data) => log('Server pong: $data'));
+
+    if (onDeviceActionTriggered != null) {
+      socket!.on('trigger_device_action', (data) {
+        log('Device action triggered via socket: $data');
+        onDeviceActionTriggered(data);
+      });
+    }
 
     socket!.connect();
   }
