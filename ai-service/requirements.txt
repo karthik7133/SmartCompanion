@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+transformers
+pydantic
+torch
+axios
+python-dotenv
+ollama

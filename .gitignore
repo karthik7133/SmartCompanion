@@ -1,0 +1,20 @@
+# Personal and secret files
+.env
+.env.*
+**/service-account.json
+**/serviceAccountKey.json
+**/google-services.json
+**/GoogleService-Info.plist
+
+# General project ignores
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.dart_tool/
+build/
+dist/
+.DS_Store
+.vscode/
+.idea/

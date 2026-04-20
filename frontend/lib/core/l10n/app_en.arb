@@ -1,0 +1,18 @@
+{
+  "appTitle": "Smart Elderly Companion",
+  "loginTitle": "Welcome!",
+  "loginSubtitle": "Sign in to stay connected.",
+  "nameLabel": "Name",
+  "phoneLabel": "Phone Number",
+  "joiningAs": "I am joining as:",
+  "elderRole": "Elder",
+  "familyRole": "Family",
+  "getStarted": "GET STARTED",
+  "chatTitle": "Talk to Companion",
+  "callHelp": "CALL FOR HELP",
+  "viewPhotos": "VIEW MY PHOTOS",
+  "inviteCode": "Invite Code",
+  "linkElder": "Link to your Elder",
+  "submit": "SUBMIT",
+  "generateCode": "Generate Invite Code"
+}
